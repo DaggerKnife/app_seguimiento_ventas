@@ -23,7 +23,22 @@ npm run dev
 ## 2. Conectar con tu Google Sheet
 Sigue la guía paso a paso en [`apps-script/INSTRUCCIONES_GSHEET.md`](./apps-script/INSTRUCCIONES_GSHEET.md) usando el código de [`apps-script/Code.gs`](./apps-script/Code.gs).
 
-## 3. Instalar como App en tu celular Android (Gratis con GitHub Pages)
+## 3. Instalar como App en tu celular Android (2 opciones)
+
+### Opción A — Instalar vía archivo `.apk` (Capacitor Android)
+1. Compila el `.apk` localmente (requiere Java 17 + Android SDK):
+   ```bash
+   npm run cap:sync
+   cd android
+   .\gradlew.bat assembleDebug
+   ```
+   El APK queda en `android/app/build/outputs/apk/debug/app-debug.apk` (y también se genera automáticamente en **GitHub Actions → Build Android APK** como artefacto descargable `MisVentas-APK`).
+2. Pasa el `.apk` a tu celular Android y ábrelo para instalarlo (habilita "Instalar apps desconocidas" si Android lo solicita).
+3. Abre **Mis Ventas** → **Ajustes** y pega tu URL `/exec` y Token del Google Sheet.
+
+> *(Opcional)* Si creas un archivo local `.env.local` con `VITE_GSHEET_URL=...` y `VITE_GSHEET_TOKEN=...` antes de compilar, el APK saldrá ya pre-conectado a tu Google Sheet.
+
+### Opción B — Instalar como PWA (GitHub Pages)
 1. Sube este proyecto a un repositorio de GitHub (rama `main`).
 2. En GitHub, ve a **Settings → Pages → Source** y elige **GitHub Actions**.
 3. Al finalizar el workflow `.github/workflows/deploy.yml`, abre tu URL HTTPS en **Chrome de Android**.

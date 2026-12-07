@@ -5,6 +5,11 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: './',
+  server: {
+    watch: {
+      ignored: ['**/android/**', '**/apk/**'],
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),

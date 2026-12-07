@@ -14,8 +14,8 @@ import { generateId } from '../utils/format';
 const SETTINGS_STORAGE_KEY = 'app_seguimiento_ventas_settings_v1';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  scriptUrl: '',
-  apiToken: '',
+  scriptUrl: (import.meta.env.VITE_GSHEET_URL as string | undefined)?.trim() || '',
+  apiToken: (import.meta.env.VITE_GSHEET_TOKEN as string | undefined)?.trim() || '',
   autoSync: true,
   currencyCode: 'CLP',
   currencySymbol: '$',
