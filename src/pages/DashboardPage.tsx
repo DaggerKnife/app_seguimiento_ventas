@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowDownCircle,
   ArrowUpCircle,
   Banknote,
@@ -17,25 +18,30 @@ import {
   formatShortDate,
   getCurrentMonthKey,
 } from '../utils/format';
+import { formatQty, type StockBalance } from '../utils/inventory';
 
 interface DashboardPageProps {
   ventas: Venta[];
   compras: CompraInsumo[];
+  stockBalances: StockBalance[];
   currencyCode: string;
   onNewVenta: () => void;
-  onNewCompra: () => void;
+  onNewCompra: (preselectedInsumoId?: string) => void;
   onQuickPay: (venta: Venta) => void;
   onEditVenta: (venta: Venta) => void;
+  onGoToStock: () => void;
 }
 
 export function DashboardPage({
   ventas,
   compras,
+  stockBalances,
   currencyCode,
   onNewVenta,
   onNewCompra,
   onQuickPay,
   onEditVenta,
+  onGoToStock,
 }: DashboardPageProps) {
   const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthKey());
 
@@ -96,15 +102,21 @@ export function DashboardPage({
     };
   }, [filteredVentas, filteredCompras]);
 
-  // Todos los pendientes globales para no perder ninguno de vista
   const allPendingVentas = useMemo(
     () => ventas.filter((v) => v.estado === 'Pendiente'),
     [ventas]
   );
 
+  const alertStockItems = useMemo(
+    () =>
+      stockBalances
+        .filter((b) => b.estado === 'critico' || b.estado === 'justo')
+        .sort((a, b) => (a.estado === 'critico' ? -1 : b.estado === 'critico' ? 1 : 0)),
+    [stockBalances]
+  );
+
   return (
     <div className="space-y-4">
-      {/* Selector de Período */}
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
           Período
@@ -135,13 +147,60 @@ export function DashboardPage({
         </button>
         <button
           type="button"
-          onClick={onNewCompra}
+          onClick={() => onNewCompra()}
           className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3.5 text-sm font-bold text-white shadow-sm active:scale-[0.98]"
         >
           <PackagePlus className="h-5 w-5" />
           Compra Insumo
         </button>
       </div>
+
+      {/* Alertas de Stock Bajo / Justo */}
+      {alertStockItems.length > 0 && (
+        <section className="rounded-2xl border border-rose-200 bg-rose-50/70 p-3.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-rose-800">
+              <AlertTriangle className="h-4 w-4" />
+              <h2 className="text-xs font-bold uppercase tracking-wide">
+                Insumos por reponer ({alertStockItems.length})
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onGoToStock}
+              className="text-xs font-bold text-rose-700 underline"
+            >
+              Ver stock
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {alertStockItems.slice(0, 4).map((b) => (
+              <div
+                key={b.insumo.id}
+                className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 shadow-2xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-slate-900">{b.insumo.nombre}</p>
+                  <p className="text-[11px] text-slate-500">
+                    Quedan{' '}
+                    <strong className={b.estado === 'critico' ? 'text-rose-600' : 'text-amber-700'}>
+                      {formatQty(b.stockActual, b.insumo.unidad)}
+                    </strong>{' '}
+                    (mín. {formatQty(b.stockMinimo, b.insumo.unidad)})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNewCompra(b.insumo.id)}
+                  className="shrink-0 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                >
+                  Reponer
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Tarjeta Balance Principal */}
       <div className="rounded-2xl bg-slate-900 p-4 text-white shadow-sm">
@@ -254,9 +313,7 @@ export function DashboardPage({
                       {formatShortDate(venta.fecha_encargo)}
                     </span>
                   </div>
-                  <p className="truncate text-xs text-slate-600">
-                    {venta.cantidad}x {venta.producto}
-                  </p>
+                  <p className="truncate text-xs text-slate-600">{venta.producto}</p>
                   <p className="mt-1 text-sm font-extrabold text-amber-700">
                     {formatCurrency(venta.total, currencyCode)}
                   </p>

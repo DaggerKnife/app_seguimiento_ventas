@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { softDeleteVenta } from '../db/database';
 import type { EstadoVenta, Venta } from '../types/models';
 import { formatCurrency, formatShortDate } from '../utils/format';
+import { formatQty } from '../utils/inventory';
 
 interface VentasPageProps {
   ventas: Venta[];
@@ -49,16 +50,15 @@ export function VentasPage({
 
   const handleDelete = async (v: Venta) => {
     const confirmed = window.confirm(
-      `¿Eliminar el pedido de "${v.cliente_nombre}" (${v.producto})?`
+      `¿Eliminar el pedido de "${v.cliente_nombre}" (${v.producto})? El stock descontado se devolverá.`
     );
     if (!confirmed) return;
     await softDeleteVenta(v.id);
-    onChanged('Pedido eliminado.');
+    onChanged('Pedido eliminado y stock devuelto.');
   };
 
   return (
     <div className="space-y-3 pb-16">
-      {/* Buscador */}
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
@@ -70,7 +70,6 @@ export function VentasPage({
         />
       </div>
 
-      {/* Filtros Estado */}
       <div className="flex flex-wrap items-center gap-1.5">
         {(['Todos', 'Pendiente', 'Pagado', 'Cancelado'] as const).map((est) => (
           <button
@@ -100,7 +99,6 @@ export function VentasPage({
         </select>
       </div>
 
-      {/* Resumen de filtro */}
       <div className="flex items-center justify-between rounded-xl bg-indigo-50/80 px-3.5 py-2 text-xs">
         <span className="font-medium text-indigo-800">{filtered.length} pedidos mostrados</span>
         <span className="font-bold text-indigo-950">
@@ -108,7 +106,6 @@ export function VentasPage({
         </span>
       </div>
 
-      {/* Lista de Ventas */}
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center">
           <p className="text-sm font-semibold text-slate-700">No hay ventas para mostrar</p>
@@ -149,12 +146,21 @@ export function VentasPage({
                     <h3 className="mt-1.5 truncate text-sm font-bold text-slate-900">
                       {v.cliente_nombre}
                     </h3>
-                    <p className="text-xs text-slate-600">
-                      {v.cantidad}x {v.producto}{' '}
-                      <span className="text-slate-400">
-                        ({formatCurrency(v.precio_unitario, currencyCode)} c/u)
-                      </span>
-                    </p>
+                    <p className="text-xs font-medium text-slate-700">{v.producto}</p>
+
+                    {v.consumo_insumos && v.consumo_insumos.length > 0 && v.estado !== 'Cancelado' && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {v.consumo_insumos.map((c) => (
+                          <span
+                            key={c.insumo_id}
+                            className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800"
+                          >
+                            -{formatQty(c.cantidad, c.unidad)} {c.insumo_nombre}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
                     {v.notas && (
                       <p className="mt-1 text-[11px] italic text-slate-500">{v.notas}</p>
                     )}
@@ -212,7 +218,6 @@ export function VentasPage({
         </div>
       )}
 
-      {/* Botón Flotante */}
       <button
         type="button"
         onClick={onNewVenta}

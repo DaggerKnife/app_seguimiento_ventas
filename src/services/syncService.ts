@@ -2,11 +2,16 @@ import { db, loadSettings, saveSettings } from '../db/database';
 import type {
   Cliente,
   CompraInsumo,
+  ConsumoInsumoResumen,
   EntityType,
+  Insumo,
   ProductoCatalogo,
+  RecetaItem,
   SyncPayload,
   SyncResponse,
+  UnidadMedida,
   Venta,
+  VentaItem,
 } from '../types/models';
 
 export interface SyncResult {
@@ -14,6 +19,25 @@ export interface SyncResult {
   message: string;
   pushed?: number;
   pulled?: number;
+}
+
+function safeParseArray<T>(val: unknown): T[] {
+  if (Array.isArray(val)) return val as T[];
+  if (typeof val === 'string' && val.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? (parsed as T[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function normalizeUnit(val: unknown): UnidadMedida {
+  const s = String(val || 'unid').trim();
+  if (s === 'kg' || s === 'g' || s === 'unid' || s === 'L' || s === 'ml') return s;
+  return 'unid';
 }
 
 async function postToAppsScript(
@@ -25,7 +49,6 @@ async function postToAppsScript(
     return { ok: false, error: 'Configura primero la URL del Web App de Google Apps Script.' };
   }
 
-  // Usamos text/plain para evitar preflight CORS (OPTIONS), que Apps Script Web Apps no soporta.
   const response = await fetch(cleanUrl, {
     method: 'POST',
     headers: {
@@ -87,7 +110,7 @@ export async function triggerSheetInit(scriptUrl: string, apiToken: string): Pro
     }
     return {
       ok: true,
-      message: 'Pestañas Ventas, Compras_Insumos, Clientes, Catalogo y Resumen verificadas.',
+      message: 'Pestañas Resumen, Stock_Resumen, Ventas, Compras_Insumos, Insumos, Clientes y Catalogo verificadas.',
     };
   } catch (err) {
     return {
@@ -97,7 +120,7 @@ export async function triggerSheetInit(scriptUrl: string, apiToken: string): Pro
   }
 }
 
-function normalizeRemoteVenta(raw: Partial<Venta>): Venta | null {
+function normalizeRemoteVenta(raw: Record<string, unknown>): Venta | null {
   if (!raw.id) return null;
   const cantidad = Number(raw.cantidad) || 1;
   const precio = Number(raw.precio_unitario) || 0;
@@ -124,14 +147,18 @@ function normalizeRemoteVenta(raw: Partial<Venta>): Venta | null {
     medio_pago,
     fecha_pago: String(raw.fecha_pago || '').slice(0, 10),
     notas: String(raw.notas || ''),
+    items: safeParseArray<VentaItem>(raw.items ?? raw.items_json),
+    consumo_insumos: safeParseArray<ConsumoInsumoResumen>(raw.consumo_insumos ?? raw.consumo_json),
     updated_at: String(raw.updated_at || new Date().toISOString()),
     deleted: Boolean(raw.deleted === true || String(raw.deleted).toUpperCase() === 'TRUE'),
   };
 }
 
-function normalizeRemoteCompra(raw: Partial<CompraInsumo>): CompraInsumo | null {
+function normalizeRemoteCompra(raw: Record<string, unknown>): CompraInsumo | null {
   if (!raw.id) return null;
   const cantidad = Number(raw.cantidad) || 1;
+  const contenido = Number(raw.contenido_por_empaque) || 1;
+  const cantidadStock = Number(raw.cantidad_stock) || cantidad * contenido;
   const costo = Number(raw.costo_unitario) || 0;
   const total = Number(raw.total) || cantidad * costo;
   const medio_pago =
@@ -145,9 +172,13 @@ function normalizeRemoteCompra(raw: Partial<CompraInsumo>): CompraInsumo | null 
   return {
     id: String(raw.id),
     fecha_compra: String(raw.fecha_compra || '').slice(0, 10),
+    insumo_id: String(raw.insumo_id || ''),
     insumo: String(raw.insumo || ''),
     categoria: String(raw.categoria || 'Otros'),
     cantidad,
+    contenido_por_empaque: contenido,
+    unidad_stock: normalizeUnit(raw.unidad_stock),
+    cantidad_stock: cantidadStock,
     costo_unitario: costo,
     total,
     proveedor: String(raw.proveedor || ''),
@@ -158,7 +189,27 @@ function normalizeRemoteCompra(raw: Partial<CompraInsumo>): CompraInsumo | null 
   };
 }
 
-function normalizeRemoteCliente(raw: Partial<Cliente>): Cliente | null {
+function normalizeRemoteInsumo(raw: Record<string, unknown>): Insumo | null {
+  if (!raw.id) return null;
+  return {
+    id: String(raw.id),
+    nombre: String(raw.nombre || ''),
+    categoria: String(raw.categoria || 'Otros'),
+    unidad: normalizeUnit(raw.unidad),
+    stock_inicial: Number(raw.stock_inicial) || 0,
+    stock_minimo: Math.max(0, Number(raw.stock_minimo) || 0),
+    costo_referencia: Math.max(0, Number(raw.costo_referencia) || 0),
+    notas: String(raw.notas || ''),
+    activo:
+      raw.activo === undefined
+        ? true
+        : Boolean(raw.activo === true || String(raw.activo).toUpperCase() === 'TRUE'),
+    updated_at: String(raw.updated_at || new Date().toISOString()),
+    deleted: Boolean(raw.deleted === true || String(raw.deleted).toUpperCase() === 'TRUE'),
+  };
+}
+
+function normalizeRemoteCliente(raw: Record<string, unknown>): Cliente | null {
   if (!raw.id) return null;
   return {
     id: String(raw.id),
@@ -166,20 +217,27 @@ function normalizeRemoteCliente(raw: Partial<Cliente>): Cliente | null {
     telefono: String(raw.telefono || ''),
     contacto_extra: String(raw.contacto_extra || ''),
     notas: String(raw.notas || ''),
-    activo: raw.activo === undefined ? true : Boolean(raw.activo === true || String(raw.activo).toUpperCase() === 'TRUE'),
+    activo:
+      raw.activo === undefined
+        ? true
+        : Boolean(raw.activo === true || String(raw.activo).toUpperCase() === 'TRUE'),
     updated_at: String(raw.updated_at || new Date().toISOString()),
     deleted: Boolean(raw.deleted === true || String(raw.deleted).toUpperCase() === 'TRUE'),
   };
 }
 
-function normalizeRemoteProducto(raw: Partial<ProductoCatalogo>): ProductoCatalogo | null {
+function normalizeRemoteProducto(raw: Record<string, unknown>): ProductoCatalogo | null {
   if (!raw.id) return null;
   return {
     id: String(raw.id),
     nombre: String(raw.nombre || ''),
     precio_sugerido: Number(raw.precio_sugerido) || 0,
     categoria: String(raw.categoria || 'General'),
-    activo: raw.activo === undefined ? true : Boolean(raw.activo === true || String(raw.activo).toUpperCase() === 'TRUE'),
+    activo:
+      raw.activo === undefined
+        ? true
+        : Boolean(raw.activo === true || String(raw.activo).toUpperCase() === 'TRUE'),
+    receta: safeParseArray<RecetaItem>(raw.receta ?? raw.receta_json),
     updated_at: String(raw.updated_at || new Date().toISOString()),
     deleted: Boolean(raw.deleted === true || String(raw.deleted).toUpperCase() === 'TRUE'),
   };
@@ -216,13 +274,13 @@ async function runSyncInternal(): Promise<SyncResult> {
   }
 
   try {
-    // 1. Snapshot de la cola local pendiente
     const queueSnapshot = await db.syncQueue.toArray();
     const pushPayload: SyncPayload = {
       ventas: [],
       compras: [],
       clientes: [],
       catalogo: [],
+      insumos: [],
     };
 
     for (const item of queueSnapshot) {
@@ -238,6 +296,9 @@ async function runSyncInternal(): Promise<SyncResult> {
       } else if (item.entity === 'catalogo') {
         const row = await db.catalogo.get(item.entityId);
         if (row) pushPayload.catalogo.push(row);
+      } else if (item.entity === 'insumos') {
+        const row = await db.insumos.get(item.entityId);
+        if (row) pushPayload.insumos.push(row);
       }
     }
 
@@ -245,9 +306,9 @@ async function runSyncInternal(): Promise<SyncResult> {
       pushPayload.ventas.length +
       pushPayload.compras.length +
       pushPayload.clientes.length +
-      pushPayload.catalogo.length;
+      pushPayload.catalogo.length +
+      pushPayload.insumos.length;
 
-    // 2. Round-trip único: Push + Pull atómico
     const res = await postToAppsScript(settings.scriptUrl, {
       action: 'sync',
       token: settings.apiToken.trim(),
@@ -258,13 +319,12 @@ async function runSyncInternal(): Promise<SyncResult> {
       return { ok: false, message: res.error || 'Error de sincronización en Google Sheets.' };
     }
 
-    // 3. Limpiar solo items que no cambiaron localmente mientras la petición viajaba
     const pushedMap = new Map<string, string>(queueSnapshot.map((q) => [q.key, q.updatedAt]));
     const stillPendingKeys = new Set<string>();
 
     await db.transaction(
       'rw',
-      [db.ventas, db.compras, db.clientes, db.catalogo, db.syncQueue],
+      [db.ventas, db.compras, db.clientes, db.catalogo, db.insumos, db.syncQueue],
       async () => {
         const currentQueue = await db.syncQueue.toArray();
         for (const q of currentQueue) {
@@ -276,7 +336,6 @@ async function runSyncInternal(): Promise<SyncResult> {
           }
         }
 
-        // 4. Fusionar registros remotos con Last-Write-Wins (respetando ediciones aún pendientes)
         const mergeEntity = async <T extends { id: string; updated_at: string }>(
           entity: EntityType,
           remoteItems: T[],
@@ -291,23 +350,28 @@ async function runSyncInternal(): Promise<SyncResult> {
           }
         };
 
-        const remoteVentas = (res.data?.ventas || [])
+        const rawData = res.data as unknown as Record<string, Record<string, unknown>[]>;
+        const remoteVentas = (rawData.ventas || [])
           .map(normalizeRemoteVenta)
           .filter((x): x is Venta => x !== null);
-        const remoteCompras = (res.data?.compras || [])
+        const remoteCompras = (rawData.compras || [])
           .map(normalizeRemoteCompra)
           .filter((x): x is CompraInsumo => x !== null);
-        const remoteClientes = (res.data?.clientes || [])
+        const remoteClientes = (rawData.clientes || [])
           .map(normalizeRemoteCliente)
           .filter((x): x is Cliente => x !== null);
-        const remoteCatalogo = (res.data?.catalogo || [])
+        const remoteCatalogo = (rawData.catalogo || [])
           .map(normalizeRemoteProducto)
           .filter((x): x is ProductoCatalogo => x !== null);
+        const remoteInsumos = (rawData.insumos || [])
+          .map(normalizeRemoteInsumo)
+          .filter((x): x is Insumo => x !== null);
 
         await mergeEntity('ventas', remoteVentas, db.ventas);
         await mergeEntity('compras', remoteCompras, db.compras);
         await mergeEntity('clientes', remoteClientes, db.clientes);
         await mergeEntity('catalogo', remoteCatalogo, db.catalogo);
+        await mergeEntity('insumos', remoteInsumos, db.insumos);
       }
     );
 
@@ -318,7 +382,8 @@ async function runSyncInternal(): Promise<SyncResult> {
       (res.data.ventas?.length || 0) +
       (res.data.compras?.length || 0) +
       (res.data.clientes?.length || 0) +
-      (res.data.catalogo?.length || 0);
+      (res.data.catalogo?.length || 0) +
+      (res.data.insumos?.length || 0);
 
     return {
       ok: true,

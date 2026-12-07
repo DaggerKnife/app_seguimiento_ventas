@@ -18,7 +18,7 @@ Sigue estos pasos **una sola vez** para conectar tu App Android con tu Google Sh
 2. Verás un nuevo menú arriba llamado **App Seguimiento Ventas**.
 3. Haz clic en **App Seguimiento Ventas → 1. Inicializar / Reparar Pestañas**.
    - La primera vez Google te pedirá permisos: elige tu cuenta → **Configuración avanzada** → **Ir a ... (no seguro)** → **Permitir** (es tu propio script).
-   - Esto creará automáticamente las pestañas `Resumen`, `Ventas`, `Compras_Insumos`, `Clientes` y `Catalogo`.
+   - Esto creará automáticamente las pestañas `Resumen`, `Stock_Resumen`, `Ventas`, `Compras_Insumos`, `Insumos`, `Clientes` y `Catalogo`.
 4. Haz clic en **App Seguimiento Ventas → 2. Configurar o Ver Token Secreto**.
    - Ingresa una contraseña larga o déjalo vacío para que genere un token seguro automáticamente.
    - **Copia y guarda ese Token**.

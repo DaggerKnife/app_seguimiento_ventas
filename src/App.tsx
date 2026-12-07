@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BottomNav, type NavTab } from './components/BottomNav';
 import { ClienteModal } from './components/ClienteModal';
 import { CompraModal } from './components/CompraModal';
+import { InsumoModal } from './components/InsumoModal';
 import { ProductoModal } from './components/ProductoModal';
 import { QuickPayModal } from './components/QuickPayModal';
 import { TopBar } from './components/TopBar';
@@ -12,12 +13,12 @@ import { ClientesCatalogoPage } from './pages/ClientesCatalogoPage';
 import { ComprasPage } from './pages/ComprasPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { VentasPage } from './pages/VentasPage';
-import type { Cliente, CompraInsumo, ProductoCatalogo, Venta } from './types/models';
+import type { Cliente, CompraInsumo, Insumo, ProductoCatalogo, Venta } from './types/models';
 
 const TAB_TITLES: Record<NavTab, string> = {
   inicio: 'Mis Ventas e Insumos',
   ventas: 'Pedidos y Ventas',
-  compras: 'Compras de Insumos',
+  compras: 'Stock e Insumos',
   clientes: 'Clientes y Catálogo',
   ajustes: 'Ajustes y Google Sheets',
 };
@@ -26,8 +27,12 @@ export function App() {
   const {
     ventas,
     compras,
+    insumos,
     clientes,
     catalogo,
+    stockBalances,
+    stockBalanceMap,
+    lowStockCount,
     pendingSyncCount,
     settings,
     isOnline,
@@ -49,6 +54,10 @@ export function App() {
 
   const [compraModalOpen, setCompraModalOpen] = useState(false);
   const [editingCompra, setEditingCompra] = useState<CompraInsumo | null>(null);
+  const [preselectedInsumoId, setPreselectedInsumoId] = useState<string | null>(null);
+
+  const [insumoModalOpen, setInsumoModalOpen] = useState(false);
+  const [editingInsumo, setEditingInsumo] = useState<Insumo | null>(null);
 
   const [clienteModalOpen, setClienteModalOpen] = useState(false);
   const [editingCliente, setEditingCliente] = useState<Cliente | null>(null);
@@ -69,14 +78,26 @@ export function App() {
     setVentaModalOpen(true);
   };
 
-  const openNewCompra = () => {
+  const openNewCompra = (insumoId?: string) => {
     setEditingCompra(null);
+    setPreselectedInsumoId(insumoId ?? null);
     setCompraModalOpen(true);
   };
 
   const openEditCompra = (c: CompraInsumo) => {
     setEditingCompra(c);
+    setPreselectedInsumoId(null);
     setCompraModalOpen(true);
+  };
+
+  const openNewInsumo = () => {
+    setEditingInsumo(null);
+    setInsumoModalOpen(true);
+  };
+
+  const openEditInsumo = (i: Insumo) => {
+    setEditingInsumo(i);
+    setInsumoModalOpen(true);
   };
 
   const openNewCliente = () => {
@@ -110,7 +131,6 @@ export function App() {
         onSync={() => void syncNow(false)}
       />
 
-      {/* Toast flotante */}
       {toast && (
         <div className="pointer-events-none fixed inset-x-4 top-20 z-50 mx-auto max-w-md">
           <div
@@ -138,11 +158,13 @@ export function App() {
               <DashboardPage
                 ventas={ventas}
                 compras={compras}
+                stockBalances={stockBalances}
                 currencyCode={settings.currencyCode}
                 onNewVenta={openNewVenta}
                 onNewCompra={openNewCompra}
                 onQuickPay={(v) => setQuickPayVenta(v)}
                 onEditVenta={openEditVenta}
+                onGoToStock={() => setActiveTab('compras')}
               />
             )}
 
@@ -160,9 +182,12 @@ export function App() {
             {activeTab === 'compras' && (
               <ComprasPage
                 compras={compras}
+                stockBalances={stockBalances}
                 currencyCode={settings.currencyCode}
                 onNewCompra={openNewCompra}
                 onEditCompra={openEditCompra}
+                onNewInsumo={openNewInsumo}
+                onEditInsumo={openEditInsumo}
                 onChanged={(msg) => void notifyLocalMutation(msg)}
               />
             )}
@@ -172,6 +197,7 @@ export function App() {
                 clientes={clientes}
                 catalogo={catalogo}
                 ventas={ventas}
+                stockBalanceMap={stockBalanceMap}
                 currencyCode={settings.currencyCode}
                 onNewCliente={openNewCliente}
                 onEditCliente={openEditCliente}
@@ -190,6 +216,7 @@ export function App() {
                 compras={compras}
                 onSaveSettings={updateSettings}
                 onSyncNow={() => void syncNow(false)}
+                onDataSeeded={(msg) => void notifyLocalMutation(msg)}
                 onToast={showToast}
               />
             )}
@@ -201,6 +228,7 @@ export function App() {
         activeTab={activeTab}
         onChange={setActiveTab}
         pendingSalesCount={pendingSalesCount}
+        lowStockCount={lowStockCount}
       />
 
       {/* Modales CRUD */}
@@ -209,6 +237,8 @@ export function App() {
         editing={editingVenta}
         clientes={clientes}
         catalogo={catalogo}
+        insumos={insumos}
+        stockBalanceMap={stockBalanceMap}
         currencyCode={settings.currencyCode}
         onClose={() => setVentaModalOpen(false)}
         onSaved={(msg) => void notifyLocalMutation(msg)}
@@ -224,8 +254,17 @@ export function App() {
       <CompraModal
         open={compraModalOpen}
         editing={editingCompra}
+        preselectedInsumoId={preselectedInsumoId}
+        insumos={insumos}
         currencyCode={settings.currencyCode}
         onClose={() => setCompraModalOpen(false)}
+        onSaved={(msg) => void notifyLocalMutation(msg)}
+      />
+
+      <InsumoModal
+        open={insumoModalOpen}
+        editing={editingInsumo}
+        onClose={() => setInsumoModalOpen(false)}
         onSaved={(msg) => void notifyLocalMutation(msg)}
       />
 
@@ -239,6 +278,9 @@ export function App() {
       <ProductoModal
         open={productoModalOpen}
         editing={editingProducto}
+        insumos={insumos}
+        stockBalanceMap={stockBalanceMap}
+        currencyCode={settings.currencyCode}
         onClose={() => setProductoModalOpen(false)}
         onSaved={(msg) => void notifyLocalMutation(msg)}
       />

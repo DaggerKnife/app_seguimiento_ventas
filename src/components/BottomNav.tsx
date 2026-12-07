@@ -6,17 +6,23 @@ interface BottomNavProps {
   activeTab: NavTab;
   onChange: (tab: NavTab) => void;
   pendingSalesCount: number;
+  lowStockCount: number;
 }
 
 const ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'inicio', label: 'Inicio', icon: LayoutDashboard },
   { id: 'ventas', label: 'Ventas', icon: ShoppingBag },
-  { id: 'compras', label: 'Insumos', icon: Package },
+  { id: 'compras', label: 'Stock', icon: Package },
   { id: 'clientes', label: 'Clientes', icon: Users },
   { id: 'ajustes', label: 'Ajustes', icon: Settings },
 ];
 
-export function BottomNav({ activeTab, onChange, pendingSalesCount }: BottomNavProps) {
+export function BottomNav({
+  activeTab,
+  onChange,
+  pendingSalesCount,
+  lowStockCount,
+}: BottomNavProps) {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur pb-safe">
       <div className="mx-auto grid max-w-2xl grid-cols-5">
@@ -37,6 +43,11 @@ export function BottomNav({ activeTab, onChange, pendingSalesCount }: BottomNavP
                 {item.id === 'ventas' && pendingSalesCount > 0 && (
                   <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white">
                     {pendingSalesCount > 99 ? '99+' : pendingSalesCount}
+                  </span>
+                )}
+                {item.id === 'compras' && lowStockCount > 0 && (
+                  <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                    {lowStockCount > 99 ? '99+' : lowStockCount}
                   </span>
                 )}
               </div>

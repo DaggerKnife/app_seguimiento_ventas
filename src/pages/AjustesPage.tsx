@@ -6,10 +6,11 @@ import {
   FileSpreadsheet,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Wrench,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { exportAllDataSnapshot } from '../db/database';
+import { exportAllDataSnapshot, seedPercarbonatoStarterKit } from '../db/database';
 import { testConnection, triggerSheetInit } from '../services/syncService';
 import {
   type AppSettings,
@@ -27,6 +28,7 @@ interface AjustesPageProps {
   compras: CompraInsumo[];
   onSaveSettings: (partial: Partial<AppSettings>) => AppSettings;
   onSyncNow: () => void;
+  onDataSeeded: (message: string) => void;
   onToast: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
@@ -38,6 +40,7 @@ export function AjustesPage({
   compras,
   onSaveSettings,
   onSyncNow,
+  onDataSeeded,
   onToast,
 }: AjustesPageProps) {
   const [scriptUrl, setScriptUrl] = useState(settings.scriptUrl);
@@ -47,6 +50,7 @@ export function AjustesPage({
   const [showToken, setShowToken] = useState(false);
   const [testing, setTesting] = useState(false);
   const [initializing, setInitializing] = useState(false);
+  const [seeding, setSeeding] = useState(false);
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
@@ -81,6 +85,23 @@ export function AjustesPage({
     }
   };
 
+  const handleLoadKit = async () => {
+    if (
+      !window.confirm(
+        '¿Agregar el kit editable de ejemplo (Percarbonato 25 kg, Bolsas 1 kg / 500 g, Etiquetas y 3 productos en Catálogo)?'
+      )
+    ) {
+      return;
+    }
+    setSeeding(true);
+    try {
+      await seedPercarbonatoStarterKit();
+      onDataSeeded('Kit de ejemplo Percarbonato cargado. Revisa Stock y Catálogo.');
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   const handleExportVentasCsv = () => {
     const csv = toCsv(ventas, [
       { key: 'fecha_encargo', label: 'Fecha Encargo' },
@@ -103,8 +124,11 @@ export function AjustesPage({
       { key: 'fecha_compra', label: 'Fecha Compra' },
       { key: 'insumo', label: 'Insumo' },
       { key: 'categoria', label: 'Categoría' },
-      { key: 'cantidad', label: 'Cantidad' },
-      { key: 'costo_unitario', label: 'Costo Unitario' },
+      { key: 'cantidad', label: 'Empaques' },
+      { key: 'contenido_por_empaque', label: 'Contenido c/u' },
+      { key: 'unidad_stock', label: 'Unidad' },
+      { key: 'cantidad_stock', label: 'Total Stock' },
+      { key: 'costo_unitario', label: 'Costo Empaque' },
       { key: 'total', label: 'Total' },
       { key: 'proveedor', label: 'Proveedor' },
       { key: 'medio_pago', label: 'Medio de Pago' },
@@ -126,7 +150,7 @@ export function AjustesPage({
 
   return (
     <div className="space-y-4 pb-8">
-      {/* Estado de sincronización */}
+      {/* Sincronización Google Sheets */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -216,7 +240,6 @@ export function AjustesPage({
           </button>
         </form>
 
-        {/* Acciones rápidas de conexión */}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -247,6 +270,26 @@ export function AjustesPage({
         >
           <RefreshCw className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} />
           {isSyncing ? 'Sincronizando...' : 'Sincronizar ahora (Subir y Bajar)'}
+        </button>
+      </section>
+
+      {/* Kit inicial de ejemplo */}
+      <section className="rounded-2xl border border-teal-200 bg-teal-50/50 p-4">
+        <div className="flex items-center gap-2 text-teal-900">
+          <Sparkles className="h-4 w-4" />
+          <h2 className="text-sm font-bold">Inicio rápido: Kit Percarbonato</h2>
+        </div>
+        <p className="mt-1 text-xs text-slate-600">
+          Precarga insumos editables (Percarbonato 25 kg, Bolsas 1 kg, Bolsas 500 g, Etiquetas) y
+          formatos de venta con sus recetas listas para probar el carrito y descuento de stock.
+        </p>
+        <button
+          type="button"
+          disabled={seeding}
+          onClick={handleLoadKit}
+          className="mt-3 w-full rounded-xl bg-teal-700 py-2.5 text-xs font-bold text-white shadow-xs disabled:opacity-50"
+        >
+          {seeding ? 'Cargando...' : 'Cargar Kit de Ejemplo (Editable)'}
         </button>
       </section>
 
@@ -293,9 +336,9 @@ export function AjustesPage({
         <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-xs text-indigo-950/80">
           <li>Crea un Google Sheet nuevo y abre <strong>Extensiones → Apps Script</strong>.</li>
           <li>Pega el archivo <code>apps-script/Code.gs</code> y guarda.</li>
-          <li>Recarga el Sheet y usa el menú <strong>App Seguimiento Ventas</strong> para inicializar pestañas y crear tu Token.</li>
+          <li>Recarga el Sheet y usa el menú <strong>App Seguimiento Ventas</strong> para inicializar pestañas (incluye <code>Resumen</code> y <code>Stock_Resumen</code>) y crear tu Token.</li>
           <li>Despliega como <strong>Aplicación web</strong> (Ejecutar como: Yo · Acceso: Cualquier usuario) y pega la URL aquí arriba.</li>
-          <li>Comparte el Google Sheet en modo <strong>Lector</strong> con las personas que necesiten ver el Resumen.</li>
+          <li>Comparte el Google Sheet en modo <strong>Lector</strong> con quienes necesiten ver las ventas y el balance de stock.</li>
         </ol>
       </section>
     </div>

@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { db, loadSettings, saveSettings } from '../db/database';
 import { syncWithGoogleSheets } from '../services/syncService';
-import type { AppSettings, Cliente, CompraInsumo, ProductoCatalogo, Venta } from '../types/models';
+import type {
+  AppSettings,
+  Cliente,
+  CompraInsumo,
+  Insumo,
+  ProductoCatalogo,
+  Venta,
+} from '../types/models';
+import { computeStockBalances, type StockBalance } from '../utils/inventory';
 
 export interface ToastMessage {
   id: number;
@@ -12,6 +20,7 @@ export interface ToastMessage {
 export function useAppData() {
   const [ventas, setVentas] = useState<Venta[]>([]);
   const [compras, setCompras] = useState<CompraInsumo[]>([]);
+  const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [catalogo, setCatalogo] = useState<ProductoCatalogo[]>([]);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
@@ -32,31 +41,51 @@ export function useAppData() {
   }, []);
 
   const refreshData = useCallback(async () => {
-    const [vList, cList, clList, catList, qCount] = await Promise.all([
+    const [vList, cList, iList, clList, catList, qCount] = await Promise.all([
       db.ventas.filter((v) => !v.deleted).toArray(),
       db.compras.filter((c) => !c.deleted).toArray(),
+      db.insumos.filter((i) => !i.deleted).toArray(),
       db.clientes.filter((cl) => !cl.deleted).toArray(),
       db.catalogo.filter((p) => !p.deleted).toArray(),
       db.syncQueue.count(),
     ]);
 
-    vList.sort((a, b) =>
-      b.fecha_encargo.localeCompare(a.fecha_encargo) || b.updated_at.localeCompare(a.updated_at)
+    vList.sort(
+      (a, b) =>
+        b.fecha_encargo.localeCompare(a.fecha_encargo) || b.updated_at.localeCompare(a.updated_at)
     );
-    cList.sort((a, b) =>
-      b.fecha_compra.localeCompare(a.fecha_compra) || b.updated_at.localeCompare(a.updated_at)
+    cList.sort(
+      (a, b) =>
+        b.fecha_compra.localeCompare(a.fecha_compra) || b.updated_at.localeCompare(a.updated_at)
     );
+    iList.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     clList.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     catList.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
     setVentas(vList);
     setCompras(cList);
+    setInsumos(iList);
     setClientes(clList);
     setCatalogo(catList);
     setPendingSyncCount(qCount);
     setSettings(loadSettings());
     setLoading(false);
   }, []);
+
+  const stockBalances = useMemo(
+    () => computeStockBalances(insumos, compras, ventas),
+    [insumos, compras, ventas]
+  );
+
+  const stockBalanceMap = useMemo(
+    () => new Map<string, StockBalance>(stockBalances.map((b) => [b.insumo.id, b])),
+    [stockBalances]
+  );
+
+  const lowStockCount = useMemo(
+    () => stockBalances.filter((b) => b.estado === 'critico' || b.estado === 'justo').length,
+    [stockBalances]
+  );
 
   const syncNow = useCallback(
     async (silent = false) => {
@@ -127,8 +156,12 @@ export function useAppData() {
   return {
     ventas,
     compras,
+    insumos,
     clientes,
     catalogo,
+    stockBalances,
+    stockBalanceMap,
+    lowStockCount,
     pendingSyncCount,
     settings,
     isOnline,
