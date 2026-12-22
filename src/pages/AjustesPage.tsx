@@ -1,9 +1,11 @@
+import { Capacitor } from '@capacitor/core';
 import {
   CheckCircle2,
   Download,
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Fingerprint,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -335,6 +337,39 @@ export function AjustesPage({
           </button>
         </div>
       </section>
+
+      {/* Seguridad de acceso del dispositivo (solo en app móvil nativa) */}
+      {Capacitor.isNativePlatform() && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <label className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+                <Fingerprint className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900">Bloqueo al abrir</p>
+                <p className="text-[11px] text-slate-500">
+                  Pedir huella, rostro, PIN o patrón del teléfono para abrir la app
+                </p>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.biometricLock}
+              onChange={(e) => {
+                onSaveSettings({ biometricLock: e.target.checked });
+                onToast(
+                  'info',
+                  e.target.checked
+                    ? 'Bloqueo con seguridad del dispositivo activado.'
+                    : 'Bloqueo al abrir desactivado.'
+                );
+              }}
+              className="h-5 w-5 shrink-0 accent-indigo-600"
+            />
+          </label>
+        </section>
+      )}
 
       {/* Versión y Actualizaciones */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       min_native_version:
-        description: 'Versión nativa mínima (subir solo si hubo cambio nativo Android; por defecto 2)'
+        description: 'Versión nativa mínima (subir solo si hubo cambio nativo Android; por defecto 3)'
         required: false
-        default: '2'
+        default: '3'
       mandatory:
         description: '¿Forzar descarga de APK cuando se requiera cambio nativo?'
         required: false
@@ -59,7 +59,7 @@ jobs:
           NATIVE_CODE=$(grep -oE 'versionCode\s+[0-9]+' android/app/build.gradle | awk '{print $2}')
           MIN_NATIVE="${{ inputs.min_native_version }}"
           if [[ -z "$MIN_NATIVE" ]]; then
-            MIN_NATIVE="${NATIVE_CODE:-2}"
+            MIN_NATIVE="${NATIVE_CODE:-3}"
           fi
           MANDATORY="${{ inputs.mandatory }}"
           if [[ -z "$MANDATORY" ]]; then
@@ -67,7 +67,7 @@ jobs:
           fi
           echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-          echo "native_code=${NATIVE_CODE:-2}" >> "$GITHUB_OUTPUT"
+          echo "native_code=${NATIVE_CODE:-3}" >> "$GITHUB_OUTPUT"
           echo "min_native=${MIN_NATIVE}" >> "$GITHUB_OUTPUT"
           echo "mandatory=${MANDATORY}" >> "$GITHUB_OUTPUT"
 
@@ -137,8 +137,8 @@ jobs:
             const tag = process.env.REL_TAG;
             const manifest = {
               version: process.env.REL_VERSION,
-              nativeVersion: Number(process.env.REL_NATIVE_CODE) || 2,
-              minNativeVersion: Number(process.env.REL_MIN_NATIVE) || 2,
+              nativeVersion: Number(process.env.REL_NATIVE_CODE) || 3,
+              minNativeVersion: Number(process.env.REL_MIN_NATIVE) || 3,
               bundleUrl: `https://github.com/${repo}/releases/download/${tag}/dist-bundle.zip`,
               bundleChecksum: process.env.REL_CHECKSUM || "",
               apkUrl: `https://github.com/${repo}/releases/download/${tag}/MisVentas.apk`,

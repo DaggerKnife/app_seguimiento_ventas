@@ -104,6 +104,7 @@ export interface AppSettings {
   scriptUrl: string;
   apiToken: string;
   autoSync: boolean;
+  biometricLock: boolean;
   currencyCode: string;
   currencySymbol: string;
   lastSyncAt: string | null;
