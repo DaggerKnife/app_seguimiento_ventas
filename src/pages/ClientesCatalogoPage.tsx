@@ -54,7 +54,7 @@ export function ClientesCatalogoPage({
       const entry = map.get(key) ?? { totalPagado: 0, totalPendiente: 0, pedidos: [] };
       entry.pedidos.push(v);
       if (v.estado === 'Pagado') entry.totalPagado += v.total;
-      if (v.estado === 'Pendiente') entry.totalPendiente += v.total;
+      if (v.estado === 'Pendiente' || v.estado === 'Entregado') entry.totalPendiente += v.total;
       map.set(key, entry);
     }
     return map;
@@ -246,12 +246,15 @@ export function ClientesCatalogoPage({
                               className={`shrink-0 font-bold ${
                                 p.estado === 'Pagado'
                                   ? 'text-emerald-700'
-                                  : p.estado === 'Pendiente'
-                                    ? 'text-amber-700'
-                                    : 'text-rose-500 line-through'
+                                  : p.estado === 'Entregado'
+                                    ? 'text-sky-700'
+                                    : p.estado === 'Pendiente'
+                                      ? 'text-amber-700'
+                                      : 'text-rose-500 line-through'
                               }`}
                             >
                               {formatCurrency(p.total, currencyCode)}
+                              {p.estado === 'Entregado' ? ' (Entr.)' : ''}
                             </span>
                           </div>
                         ))

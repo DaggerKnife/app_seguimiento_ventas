@@ -1,0 +1,164 @@
+name: Release OTA + Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      min_native_version:
+        description: 'Versión nativa mínima (subir solo si hubo cambio nativo Android; por defecto 2)'
+        required: false
+        default: '2'
+      mandatory:
+        description: '¿Forzar descarga de APK cuando se requiera cambio nativo?'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      release_notes:
+        description: 'Notas visibles para los usuarios al actualizar'
+        required: false
+        default: 'Mejoras y correcciones en Mis Ventas.'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Read version metadata
+        id: meta
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          TAG_NAME="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            TAG_NAME="v${PKG_VERSION}"
+          fi
+          NATIVE_CODE=$(grep -oE 'versionCode\s+[0-9]+' android/app/build.gradle | awk '{print $2}')
+          MIN_NATIVE="${{ inputs.min_native_version }}"
+          if [[ -z "$MIN_NATIVE" ]]; then
+            MIN_NATIVE="${NATIVE_CODE:-2}"
+          fi
+          MANDATORY="${{ inputs.mandatory }}"
+          if [[ -z "$MANDATORY" ]]; then
+            MANDATORY="false"
+          fi
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "native_code=${NATIVE_CODE:-2}" >> "$GITHUB_OUTPUT"
+          echo "min_native=${MIN_NATIVE}" >> "$GITHUB_OUTPUT"
+          echo "mandatory=${MANDATORY}" >> "$GITHUB_OUTPUT"
+
+      - name: Build web bundle (sin exponer secretos públicos si no están en Secrets)
+        env:
+          VITE_GSHEET_URL: ${{ secrets.GSHEET_URL }}
+          VITE_GSHEET_TOKEN: ${{ secrets.GSHEET_TOKEN }}
+        run: npm run build
+
+      - name: Package OTA bundle (dist-bundle.zip) and compute SHA-256 checksum
+        id: bundle
+        run: |
+          cd dist
+          zip -r ../dist-bundle.zip .
+          cd ..
+          CHECKSUM=$(sha256sum dist-bundle.zip | awk '{print $1}')
+          echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
+          echo "OTA bundle SHA-256: ${CHECKSUM}"
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Decode Android signing keystore (if configured in Secrets)
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android/app/mis-ventas-release.keystore
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Keystore fijo restaurado para firma release."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 no configurado; compilando Debug APK."
+          fi
+
+      - name: Build Android APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_FILE: mis-ventas-release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [[ "${{ steps.signing.outputs.signed }}" == "true" ]]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../MisVentas.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../MisVentas.apk
+          fi
+
+      - name: Prepare release artifacts (version.json)
+        env:
+          REL_VERSION: ${{ steps.meta.outputs.version }}
+          REL_TAG: ${{ steps.meta.outputs.tag }}
+          REL_NATIVE_CODE: ${{ steps.meta.outputs.native_code }}
+          REL_MIN_NATIVE: ${{ steps.meta.outputs.min_native }}
+          REL_MANDATORY: ${{ steps.meta.outputs.mandatory }}
+          REL_CHECKSUM: ${{ steps.bundle.outputs.checksum }}
+          REL_NOTES: ${{ inputs.release_notes || 'Mejoras y correcciones en Mis Ventas.' }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const repo = process.env.GITHUB_REPOSITORY;
+            const tag = process.env.REL_TAG;
+            const manifest = {
+              version: process.env.REL_VERSION,
+              nativeVersion: Number(process.env.REL_NATIVE_CODE) || 2,
+              minNativeVersion: Number(process.env.REL_MIN_NATIVE) || 2,
+              bundleUrl: `https://github.com/${repo}/releases/download/${tag}/dist-bundle.zip`,
+              bundleChecksum: process.env.REL_CHECKSUM || "",
+              apkUrl: `https://github.com/${repo}/releases/download/${tag}/MisVentas.apk`,
+              notes: process.env.REL_NOTES || "Mejoras y correcciones en Mis Ventas.",
+              mandatory: process.env.REL_MANDATORY === "true",
+              releasedAt: new Date().toISOString(),
+            };
+            fs.writeFileSync("version.json", JSON.stringify(manifest, null, 2) + "\n");
+          '
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Mis Ventas ${{ steps.meta.outputs.tag }}
+          body: |
+            ${{ inputs.release_notes || 'Mejoras y correcciones en Mis Ventas.' }}
+
+            <!-- minNativeVersion:${{ steps.meta.outputs.min_native }} mandatory:${{ steps.meta.outputs.mandatory }} bundleChecksum:${{ steps.bundle.outputs.checksum }} -->
+          files: |
+            dist-bundle.zip
+            MisVentas.apk
+            version.json

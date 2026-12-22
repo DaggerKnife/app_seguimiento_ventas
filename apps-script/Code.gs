@@ -36,6 +36,7 @@ const SHEET_CONFIG = {
       'deleted',
       'items_json',
       'consumo_json',
+      'fecha_entrega',
     ],
   },
   compras: {
@@ -158,7 +159,7 @@ function inicializarHojas() {
 
     if (entityKey === 'ventas') {
       const estadoRule = SpreadsheetApp.newDataValidation()
-        .requireValueInList(['Pendiente', 'Pagado', 'Cancelado'], true)
+        .requireValueInList(['Pendiente', 'Entregado', 'Pagado', 'Cancelado'], true)
         .setAllowInvalid(true)
         .build();
       sheet.getRange('I2:I1000').setDataValidation(estadoRule);
@@ -219,10 +220,16 @@ function crearHojaResumen_(ss) {
       'Ingresos confirmados',
     ],
     [
-      'Ventas Pendientes (Por Cobrar)',
+      'Ventas Entregadas (Por Cobrar)',
+      '=SUMIFS(Ventas!H2:H, Ventas!I2:I, "Entregado", Ventas!N2:N, FALSE)',
+      '=COUNTIFS(Ventas!I2:I, "Entregado", Ventas!N2:N, FALSE)',
+      'Entregados al cliente, pago pendiente',
+    ],
+    [
+      'Ventas Pendientes (Por Entregar)',
       '=SUMIFS(Ventas!H2:H, Ventas!I2:I, "Pendiente", Ventas!N2:N, FALSE)',
       '=COUNTIFS(Ventas!I2:I, "Pendiente", Ventas!N2:N, FALSE)',
-      'Pedidos pendientes de pago',
+      'Pedidos aún sin entregar ni pagar',
     ],
     [
       'Ventas Canceladas',
@@ -248,26 +255,26 @@ function crearHojaResumen_(ss) {
       '=COUNTIFS(Compras_Insumos!L2:L, FALSE, Compras_Insumos!A2:A, "<>")',
       'Materia prima, bolsas, etiquetas, etc.',
     ],
-    ['Balance Neto (Pagado - Insumos)', '=B5-B10', '', 'Resultado neto real en caja'],
+    ['Balance Neto (Pagado - Insumos)', '=B5-B11', '', 'Resultado neto real en caja'],
   ];
 
   sheet.getRange(4, 1, kpiRows.length, 4).setValues(kpiRows);
   sheet.getRange('A4:D4').setBackground('#334155').setFontColor('#ffffff').setFontWeight('bold');
-  sheet.getRange('B5:B11').setNumberFormat('$#,##0');
-  sheet.getRange('A11:D11').setBackground('#ecfdf5').setFontWeight('bold');
+  sheet.getRange('B5:B12').setNumberFormat('$#,##0');
+  sheet.getRange('A12:D12').setBackground('#ecfdf5').setFontWeight('bold');
 
-  sheet.getRange('A13:F13').merge().setValue('PEDIDOS PENDIENTES DE PAGO');
-  sheet.getRange('A13:F13').setBackground('#b45309').setFontColor('#ffffff').setFontWeight('bold');
+  sheet.getRange('A14:G14').merge().setValue('PEDIDOS POR COBRAR (ENTREGADOS Y PENDIENTES)');
+  sheet.getRange('A14:G14').setBackground('#b45309').setFontColor('#ffffff').setFontWeight('bold');
   sheet
-    .getRange('A14')
+    .getRange('A15')
     .setFormula(
-      '=IFERROR(QUERY(Ventas!B1:N, "SELECT B, D, E, F, H, L WHERE I = \'Pendiente\' AND N = FALSE ORDER BY B DESC LABEL B \'Fecha\', D \'Cliente\', E \'Producto\', F \'Cant.\', H \'Total\', L \'Notas\'", 1), "Sin pedidos pendientes")'
+      '=IFERROR(QUERY(Ventas!B1:N, "SELECT B, I, D, E, F, H, L WHERE (I = \'Entregado\' OR I = \'Pendiente\') AND N = FALSE ORDER BY I ASC, B DESC LABEL B \'Fecha\', I \'Estado\', D \'Cliente\', E \'Producto\', F \'Cant.\', H \'Total\', L \'Notas\'", 1), "Sin pedidos por cobrar")'
     );
 
-  sheet.getRange('H13:M13').merge().setValue('ÚLTIMAS COMPRAS DE INSUMOS');
-  sheet.getRange('H13:M13').setBackground('#065f46').setFontColor('#ffffff').setFontWeight('bold');
+  sheet.getRange('I14:N14').merge().setValue('ÚLTIMAS COMPRAS DE INSUMOS');
+  sheet.getRange('I14:N14').setBackground('#065f46').setFontColor('#ffffff').setFontWeight('bold');
   sheet
-    .getRange('H14')
+    .getRange('I15')
     .setFormula(
       '=IFERROR(QUERY(Compras_Insumos!B1:L, "SELECT B, C, D, E, G, H WHERE L = FALSE ORDER BY B DESC LIMIT 25 LABEL B \'Fecha\', C \'Insumo\', D \'Categoría\', E \'Cant.\', G \'Total\', H \'Proveedor\'", 1), "Sin compras registradas")'
     );

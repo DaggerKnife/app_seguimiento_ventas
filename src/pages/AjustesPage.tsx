@@ -26,6 +26,10 @@ interface AjustesPageProps {
   isSyncing: boolean;
   ventas: Venta[];
   compras: CompraInsumo[];
+  appVersion: string;
+  nativeBuild: number;
+  checkingUpdate: boolean;
+  onCheckUpdates: () => void;
   onSaveSettings: (partial: Partial<AppSettings>) => AppSettings;
   onSyncNow: () => void;
   onDataSeeded: (message: string) => void;
@@ -38,6 +42,10 @@ export function AjustesPage({
   isSyncing,
   ventas,
   compras,
+  appVersion,
+  nativeBuild,
+  checkingUpdate,
+  onCheckUpdates,
   onSaveSettings,
   onSyncNow,
   onDataSeeded,
@@ -112,6 +120,7 @@ export function AjustesPage({
       { key: 'total', label: 'Total' },
       { key: 'estado', label: 'Estado' },
       { key: 'medio_pago', label: 'Medio de Pago' },
+      { key: 'fecha_entrega', label: 'Fecha Entrega' },
       { key: 'fecha_pago', label: 'Fecha Pago' },
       { key: 'notas', label: 'Notas' },
     ]);
@@ -323,6 +332,27 @@ export function AjustesPage({
             className="rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             Respaldo (JSON)
+          </button>
+        </div>
+      </section>
+
+      {/* Versión y Actualizaciones */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Versión de Mis Ventas</h2>
+            <p className="text-xs text-slate-500">
+              v{appVersion} · Build nativo {nativeBuild} · Auto-actualización activa
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCheckUpdates}
+            disabled={checkingUpdate}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 active:scale-95 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 text-indigo-600 ${checkingUpdate ? 'animate-spin' : ''}`} />
+            {checkingUpdate ? 'Buscando...' : 'Buscar'}
           </button>
         </div>
       </section>

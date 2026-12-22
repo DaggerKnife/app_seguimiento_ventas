@@ -1,4 +1,4 @@
-import { CheckCircle2, Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import { CheckCircle2, Edit3, PackageCheck, Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { softDeleteVenta } from '../db/database';
 import type { EstadoVenta, Venta } from '../types/models';
@@ -10,6 +10,7 @@ interface VentasPageProps {
   currencyCode: string;
   onNewVenta: () => void;
   onEditVenta: (venta: Venta) => void;
+  onQuickDeliver: (venta: Venta) => void;
   onQuickPay: (venta: Venta) => void;
   onChanged: (message: string) => void;
 }
@@ -19,6 +20,7 @@ export function VentasPage({
   currencyCode,
   onNewVenta,
   onEditVenta,
+  onQuickDeliver,
   onQuickPay,
   onChanged,
 }: VentasPageProps) {
@@ -71,7 +73,7 @@ export function VentasPage({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {(['Todos', 'Pendiente', 'Pagado', 'Cancelado'] as const).map((est) => (
+        {(['Todos', 'Pendiente', 'Entregado', 'Pagado', 'Cancelado'] as const).map((est) => (
           <button
             key={est}
             type="button"
@@ -119,9 +121,11 @@ export function VentasPage({
             const badgeClass =
               v.estado === 'Pagado'
                 ? 'bg-emerald-100 text-emerald-800'
-                : v.estado === 'Pendiente'
-                  ? 'bg-amber-100 text-amber-800'
-                  : 'bg-rose-100 text-rose-700';
+                : v.estado === 'Entregado'
+                  ? 'bg-sky-100 text-sky-800'
+                  : v.estado === 'Pendiente'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-rose-100 text-rose-700';
 
             return (
               <article
@@ -176,6 +180,11 @@ export function VentasPage({
                     >
                       {formatCurrency(v.total, currencyCode)}
                     </p>
+                    {v.fecha_entrega && v.estado !== 'Cancelado' && (
+                      <p className="text-[10px] text-sky-600">
+                        Entr. {formatShortDate(v.fecha_entrega)}
+                      </p>
+                    )}
                     {v.estado === 'Pagado' && v.fecha_pago && (
                       <p className="text-[10px] text-emerald-600">
                         Pag. {formatShortDate(v.fecha_pago)}
@@ -184,16 +193,28 @@ export function VentasPage({
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
-                  {v.estado === 'Pendiente' && (
-                    <button
-                      type="button"
-                      onClick={() => onQuickPay(v)}
-                      className="mr-auto inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Marcar pagado
-                    </button>
+                <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2.5">
+                  {(v.estado === 'Pendiente' || v.estado === 'Entregado') && (
+                    <div className="mr-auto flex flex-wrap items-center gap-1.5">
+                      {v.estado === 'Pendiente' && (
+                        <button
+                          type="button"
+                          onClick={() => onQuickDeliver(v)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-700"
+                        >
+                          <PackageCheck className="h-3.5 w-3.5" />
+                          Entregar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onQuickPay(v)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {v.estado === 'Entregado' ? 'Marcar pagado' : 'Cobrar'}
+                      </button>
+                    </div>
                   )}
                   <button
                     type="button"

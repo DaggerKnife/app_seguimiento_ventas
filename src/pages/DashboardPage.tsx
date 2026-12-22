@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Landmark,
+  PackageCheck,
   PackagePlus,
   PlusCircle,
   Wallet,
@@ -27,6 +28,7 @@ interface DashboardPageProps {
   currencyCode: string;
   onNewVenta: () => void;
   onNewCompra: (preselectedInsumoId?: string) => void;
+  onQuickDeliver: (venta: Venta) => void;
   onQuickPay: (venta: Venta) => void;
   onEditVenta: (venta: Venta) => void;
   onGoToStock: () => void;
@@ -39,6 +41,7 @@ export function DashboardPage({
   currencyCode,
   onNewVenta,
   onNewCompra,
+  onQuickDeliver,
   onQuickPay,
   onEditVenta,
   onGoToStock,
@@ -71,6 +74,8 @@ export function DashboardPage({
     let pagadoCount = 0;
     let pendiente = 0;
     let pendienteCount = 0;
+    let entregado = 0;
+    let entregadoCount = 0;
     let efectivo = 0;
     let transferencia = 0;
 
@@ -80,6 +85,9 @@ export function DashboardPage({
         pagadoCount += 1;
         if (v.medio_pago === 'Efectivo') efectivo += v.total;
         if (v.medio_pago === 'Transferencia') transferencia += v.total;
+      } else if (v.estado === 'Entregado') {
+        entregado += v.total;
+        entregadoCount += 1;
       } else if (v.estado === 'Pendiente') {
         pendiente += v.total;
         pendienteCount += 1;
@@ -88,12 +96,18 @@ export function DashboardPage({
 
     const totalCompras = filteredCompras.reduce((acc, c) => acc + c.total, 0);
     const balance = pagado - totalCompras;
+    const porCobrar = pendiente + entregado;
+    const porCobrarCount = pendienteCount + entregadoCount;
 
     return {
       pagado,
       pagadoCount,
       pendiente,
       pendienteCount,
+      entregado,
+      entregadoCount,
+      porCobrar,
+      porCobrarCount,
       efectivo,
       transferencia,
       totalCompras,
@@ -103,8 +117,21 @@ export function DashboardPage({
   }, [filteredVentas, filteredCompras]);
 
   const allPendingVentas = useMemo(
-    () => ventas.filter((v) => v.estado === 'Pendiente'),
+    () =>
+      ventas
+        .filter((v) => v.estado === 'Pendiente' || v.estado === 'Entregado')
+        .sort((a, b) => {
+          if (a.estado !== b.estado) {
+            return a.estado === 'Entregado' ? -1 : 1;
+          }
+          return b.fecha_encargo.localeCompare(a.fecha_encargo);
+        }),
     [ventas]
+  );
+
+  const deliveredUnpaidCount = useMemo(
+    () => allPendingVentas.filter((v) => v.estado === 'Entregado').length,
+    [allPendingVentas]
   );
 
   const alertStockItems = useMemo(
@@ -259,12 +286,16 @@ export function DashboardPage({
         <div className="rounded-2xl border border-amber-100 bg-white p-3 shadow-xs">
           <div className="flex items-center gap-1 text-amber-600">
             <Clock className="h-4 w-4" />
-            <span className="text-[11px] font-semibold">Pendiente</span>
+            <span className="text-[11px] font-semibold">Por cobrar</span>
           </div>
           <p className="mt-1.5 truncate text-sm font-extrabold text-slate-900">
-            {formatCurrency(metrics.pendiente, currencyCode)}
+            {formatCurrency(metrics.porCobrar, currencyCode)}
           </p>
-          <p className="text-[11px] text-slate-400">{metrics.pendienteCount} ped.</p>
+          <p className="truncate text-[11px] text-slate-400">
+            {metrics.entregadoCount > 0
+              ? `${metrics.entregadoCount} entr. · ${metrics.pendienteCount} pend.`
+              : `${metrics.porCobrarCount} ped.`}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-rose-100 bg-white p-3 shadow-xs">
@@ -281,10 +312,15 @@ export function DashboardPage({
 
       {/* Pedidos Pendientes de Pago */}
       <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-slate-900">
-            Pedidos Pendientes de Pago ({allPendingVentas.length})
+            Pedidos Por Cobrar ({allPendingVentas.length})
           </h2>
+          {deliveredUnpaidCount > 0 && (
+            <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
+              {deliveredUnpaidCount} entregado{deliveredUnpaidCount === 1 ? '' : 's'}
+            </span>
+          )}
         </div>
 
         {allPendingVentas.length === 0 ? (
@@ -295,39 +331,73 @@ export function DashboardPage({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {allPendingVentas.slice(0, 10).map((venta) => (
-              <div
-                key={venta.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200/70 bg-white p-3.5 shadow-xs"
-              >
-                <button
-                  type="button"
-                  onClick={() => onEditVenta(venta)}
-                  className="min-w-0 flex-1 text-left"
+            {allPendingVentas.slice(0, 10).map((venta) => {
+              const isDelivered = venta.estado === 'Entregado';
+              return (
+                <div
+                  key={venta.id}
+                  className={`flex items-center justify-between gap-3 rounded-2xl border bg-white p-3.5 shadow-xs ${
+                    isDelivered ? 'border-sky-200/90' : 'border-amber-200/70'
+                  }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-bold text-slate-900">
-                      {venta.cliente_nombre}
-                    </span>
-                    <span className="shrink-0 text-[11px] text-slate-400">
-                      {formatShortDate(venta.fecha_encargo)}
-                    </span>
-                  </div>
-                  <p className="truncate text-xs text-slate-600">{venta.producto}</p>
-                  <p className="mt-1 text-sm font-extrabold text-amber-700">
-                    {formatCurrency(venta.total, currencyCode)}
-                  </p>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onEditVenta(venta)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          isDelivered
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {venta.estado}
+                      </span>
+                      <span className="truncate text-sm font-bold text-slate-900">
+                        {venta.cliente_nombre}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-slate-400">
+                        {formatShortDate(
+                          isDelivered && venta.fecha_entrega
+                            ? venta.fecha_entrega
+                            : venta.fecha_encargo
+                        )}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-slate-600">{venta.producto}</p>
+                    <p
+                      className={`mt-1 text-sm font-extrabold ${
+                        isDelivered ? 'text-sky-700' : 'text-amber-700'
+                      }`}
+                    >
+                      {formatCurrency(venta.total, currencyCode)}
+                    </p>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => onQuickPay(venta)}
-                  className="shrink-0 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs active:scale-95"
-                >
-                  Cobrar
-                </button>
-              </div>
-            ))}
+                  <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                    {!isDelivered && (
+                      <button
+                        type="button"
+                        onClick={() => onQuickDeliver(venta)}
+                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-sky-100 px-2.5 py-2 text-xs font-bold text-sky-800 active:scale-95"
+                      >
+                        <PackageCheck className="h-3.5 w-3.5" />
+                        Entregar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onQuickPay(venta)}
+                      className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs active:scale-95"
+                    >
+                      Cobrar
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

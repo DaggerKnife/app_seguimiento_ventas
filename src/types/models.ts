@@ -1,4 +1,4 @@
-export type EstadoVenta = 'Pendiente' | 'Pagado' | 'Cancelado';
+export type EstadoVenta = 'Pendiente' | 'Entregado' | 'Pagado' | 'Cancelado';
 export type MedioPago = 'Efectivo' | 'Transferencia' | 'N/A';
 export type MedioPagoCompra = 'Efectivo' | 'Transferencia' | 'Tarjeta' | 'Otro';
 export type EntityType = 'ventas' | 'compras' | 'clientes' | 'catalogo' | 'insumos';
@@ -54,6 +54,7 @@ export interface Venta extends BaseEntity {
   total: number;
   estado: EstadoVenta;
   medio_pago: MedioPago;
+  fecha_entrega?: string; // YYYY-MM-DD or ''
   fecha_pago: string; // YYYY-MM-DD or ''
   notas: string;
   items?: VentaItem[];

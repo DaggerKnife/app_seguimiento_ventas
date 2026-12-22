@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { useCallback, useEffect, useState } from 'react';
 import { BottomNav, type NavTab } from './components/BottomNav';
 import { ClienteModal } from './components/ClienteModal';
 import { CompraModal } from './components/CompraModal';
@@ -6,14 +7,24 @@ import { InsumoModal } from './components/InsumoModal';
 import { ProductoModal } from './components/ProductoModal';
 import { QuickPayModal } from './components/QuickPayModal';
 import { TopBar } from './components/TopBar';
+import { UpdateOverlay, type UpdateOverlayState } from './components/UpdateOverlay';
 import { VentaModal } from './components/VentaModal';
+import { APP_NATIVE_VERSION, APP_WEB_VERSION } from './config/appVersion';
+import { saveVenta } from './db/database';
 import { useAppData } from './hooks/useAppData';
 import { AjustesPage } from './pages/AjustesPage';
 import { ClientesCatalogoPage } from './pages/ClientesCatalogoPage';
 import { ComprasPage } from './pages/ComprasPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { VentasPage } from './pages/VentasPage';
+import {
+  applyOtaUpdate,
+  checkForAppUpdate,
+  getInstalledVersionLabel,
+  type RemoteReleaseInfo,
+} from './services/updateService';
 import type { Cliente, CompraInsumo, Insumo, ProductoCatalogo, Venta } from './types/models';
+import { getTodayISO } from './utils/format';
 
 const TAB_TITLES: Record<NavTab, string> = {
   inicio: 'Mis Ventas e Insumos',
@@ -65,8 +76,117 @@ export function App() {
   const [productoModalOpen, setProductoModalOpen] = useState(false);
   const [editingProducto, setEditingProducto] = useState<ProductoCatalogo | null>(null);
 
-  const pendingSalesCount = ventas.filter((v) => v.estado === 'Pendiente').length;
+  // Estado del actualizador híbrido (OTA automático + descarga directa APK desde GitHub Releases)
+  const [installedVersion, setInstalledVersion] = useState(APP_WEB_VERSION);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateOverlay, setUpdateOverlay] = useState<UpdateOverlayState>({
+    phase: 'hidden',
+    progress: 0,
+    release: null,
+    errorMessage: null,
+  });
+
+  const runOtaDownload = useCallback(async (release: RemoteReleaseInfo) => {
+    setUpdateOverlay({
+      phase: 'downloading-ota',
+      progress: 5,
+      release,
+      errorMessage: null,
+    });
+    try {
+      await applyOtaUpdate(release, (percent) => {
+        setUpdateOverlay((prev) => ({ ...prev, progress: percent }));
+      });
+    } catch (err) {
+      setUpdateOverlay({
+        phase: 'error',
+        progress: 0,
+        release,
+        errorMessage:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo descargar la actualización automática.',
+      });
+    }
+  }, []);
+
+  const handleCheckUpdates = useCallback(
+    async (manual = false) => {
+      if (checkingUpdate) return;
+      setCheckingUpdate(true);
+      try {
+        const outcome = await checkForAppUpdate(manual ? 8000 : 4000);
+        setInstalledVersion(outcome.currentVersion);
+
+        if (outcome.status === 'ota-available') {
+          await runOtaDownload(outcome.release);
+          return;
+        }
+
+        if (outcome.status === 'apk-required') {
+          setUpdateOverlay({
+            phase: 'apk-available',
+            progress: 0,
+            release: outcome.release,
+            errorMessage: null,
+          });
+          return;
+        }
+
+        if (manual) {
+          showToast(
+            outcome.status === 'up-to-date'
+              ? 'success'
+              : outcome.status === 'error'
+                ? 'error'
+                : 'info',
+            outcome.message
+          );
+        }
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [checkingUpdate, runOtaDownload, showToast]
+  );
+
+  useEffect(() => {
+    void getInstalledVersionLabel().then(setInstalledVersion);
+    if (Capacitor.isNativePlatform() && navigator.onLine) {
+      void handleCheckUpdates(false);
+    }
+    // Solo al iniciar la app
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleDownloadApk = useCallback(() => {
+    const url = updateOverlay.release?.apkUrl;
+    if (!url) return;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }, [updateOverlay.release]);
+
+  const handleDismissUpdate = useCallback(() => {
+    setUpdateOverlay({
+      phase: 'hidden',
+      progress: 0,
+      release: null,
+      errorMessage: null,
+    });
+  }, []);
+
+  const pendingSalesCount = ventas.filter(
+    (v) => v.estado === 'Pendiente' || v.estado === 'Entregado'
+  ).length;
   const isConfigured = Boolean(settings.scriptUrl.trim() && settings.apiToken.trim());
+
+  const handleQuickDeliver = async (v: Venta) => {
+    await saveVenta({
+      ...v,
+      estado: 'Entregado',
+      fecha_entrega: v.fecha_entrega || getTodayISO(),
+    });
+    void notifyLocalMutation(`Pedido de ${v.cliente_nombre} marcado como entregado (por cobrar).`);
+  };
 
   const openNewVenta = () => {
     setEditingVenta(null);
@@ -162,6 +282,7 @@ export function App() {
                 currencyCode={settings.currencyCode}
                 onNewVenta={openNewVenta}
                 onNewCompra={openNewCompra}
+                onQuickDeliver={(v) => void handleQuickDeliver(v)}
                 onQuickPay={(v) => setQuickPayVenta(v)}
                 onEditVenta={openEditVenta}
                 onGoToStock={() => setActiveTab('compras')}
@@ -174,6 +295,7 @@ export function App() {
                 currencyCode={settings.currencyCode}
                 onNewVenta={openNewVenta}
                 onEditVenta={openEditVenta}
+                onQuickDeliver={(v) => void handleQuickDeliver(v)}
                 onQuickPay={(v) => setQuickPayVenta(v)}
                 onChanged={(msg) => void notifyLocalMutation(msg)}
               />
@@ -214,6 +336,10 @@ export function App() {
                 isSyncing={isSyncing}
                 ventas={ventas}
                 compras={compras}
+                appVersion={installedVersion}
+                nativeBuild={APP_NATIVE_VERSION}
+                checkingUpdate={checkingUpdate}
+                onCheckUpdates={() => void handleCheckUpdates(true)}
                 onSaveSettings={updateSettings}
                 onSyncNow={() => void syncNow(false)}
                 onDataSeeded={(msg) => void notifyLocalMutation(msg)}
@@ -283,6 +409,20 @@ export function App() {
         currencyCode={settings.currencyCode}
         onClose={() => setProductoModalOpen(false)}
         onSaved={(msg) => void notifyLocalMutation(msg)}
+      />
+
+      <UpdateOverlay
+        state={updateOverlay}
+        currentVersion={installedVersion}
+        onRetryOta={() => {
+          if (updateOverlay.release) {
+            void runOtaDownload(updateOverlay.release);
+          } else {
+            void handleCheckUpdates(true);
+          }
+        }}
+        onDownloadApk={handleDownloadApk}
+        onDismiss={handleDismissUpdate}
       />
     </div>
   );

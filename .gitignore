@@ -8,12 +8,18 @@ dist-ssr/
 apk/
 *.apk
 
-# Android / Gradle local artifacts
+# Android / Gradle local artifacts & signing secrets
 android/local.properties
+android/keystore.properties
 android/.gradle/
 android/build/
 android/app/build/
 android/capacitor-cordova-android-plugins/build/
+*.keystore
+*.jks
+*.base64.txt
+dist-bundle.zip
+version.json
 
 # Local env & secrets
 .env

@@ -59,6 +59,7 @@ export function VentaModal({
 
   const [estado, setEstado] = useState<EstadoVenta>('Pendiente');
   const [medioPago, setMedioPago] = useState<MedioPago>('N/A');
+  const [fechaEntrega, setFechaEntrega] = useState('');
   const [fechaPago, setFechaPago] = useState('');
   const [notas, setNotas] = useState('');
   const [saving, setSaving] = useState(false);
@@ -97,6 +98,7 @@ export function VentaModal({
       setManualPrecio('');
       setEstado(editing.estado);
       setMedioPago(editing.medio_pago);
+      setFechaEntrega(editing.fecha_entrega || '');
       setFechaPago(editing.fecha_pago || '');
       setNotas(editing.notas || '');
     } else {
@@ -112,6 +114,7 @@ export function VentaModal({
       setManualPrecio('');
       setEstado('Pendiente');
       setMedioPago('N/A');
+      setFechaEntrega('');
       setFechaPago('');
       setNotas('');
     }
@@ -240,10 +243,15 @@ export function VentaModal({
     if (next === 'Pagado') {
       if (medioPago === 'N/A') setMedioPago('Transferencia');
       if (!fechaPago) setFechaPago(getTodayISO());
+    } else if (next === 'Entregado') {
+      if (!fechaEntrega) setFechaEntrega(getTodayISO());
+      setFechaPago('');
     } else if (next === 'Cancelado') {
       setMedioPago('N/A');
+      setFechaEntrega('');
       setFechaPago('');
     } else {
+      setFechaEntrega('');
       setFechaPago('');
     }
   };
@@ -315,6 +323,12 @@ export function VentaModal({
         total: finalTotal,
         estado,
         medio_pago: estado === 'Cancelado' ? 'N/A' : medioPago,
+        fecha_entrega:
+          estado === 'Entregado'
+            ? fechaEntrega || getTodayISO()
+            : estado === 'Pagado'
+              ? fechaEntrega
+              : '',
         fecha_pago: estado === 'Pagado' ? fechaPago || getTodayISO() : '',
         notas: notas.trim(),
         items: finalItems,
@@ -606,21 +620,25 @@ export function VentaModal({
           <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
             Estado del pedido
           </label>
-          <div className="grid grid-cols-3 gap-2">
-            {(['Pendiente', 'Pagado', 'Cancelado'] as EstadoVenta[]).map((opt) => {
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {(['Pendiente', 'Entregado', 'Pagado', 'Cancelado'] as EstadoVenta[]).map((opt) => {
               const active = estado === opt;
               const style =
                 opt === 'Pagado'
                   ? active
                     ? 'border-emerald-600 bg-emerald-600 text-white'
                     : 'border-slate-200 bg-white text-slate-700'
-                  : opt === 'Pendiente'
+                  : opt === 'Entregado'
                     ? active
-                      ? 'border-amber-500 bg-amber-500 text-white'
+                      ? 'border-sky-600 bg-sky-600 text-white'
                       : 'border-slate-200 bg-white text-slate-700'
-                    : active
-                      ? 'border-rose-600 bg-rose-600 text-white'
-                      : 'border-slate-200 bg-white text-slate-700';
+                    : opt === 'Pendiente'
+                      ? active
+                        ? 'border-amber-500 bg-amber-500 text-white'
+                        : 'border-slate-200 bg-white text-slate-700'
+                      : active
+                        ? 'border-rose-600 bg-rose-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-700';
 
               return (
                 <button
@@ -634,11 +652,46 @@ export function VentaModal({
               );
             })}
           </div>
+          {estado === 'Entregado' && (
+            <p className="mt-1.5 text-[11px] text-sky-700">
+              Pedido entregado al cliente, aún pendiente de pago (seguirá figurando por cobrar).
+            </p>
+          )}
         </div>
 
-        {/* Medio de pago */}
+        {/* Fechas de entrega / pago y Medio de pago */}
         {estado !== 'Cancelado' && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-3">
+            {(estado === 'Entregado' || estado === 'Pagado') && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Fecha de entrega{estado === 'Pagado' ? ' (opcional)' : ''}
+                  </label>
+                  <input
+                    type="date"
+                    value={fechaEntrega}
+                    onChange={(e) => setFechaEntrega(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+                  />
+                </div>
+
+                {estado === 'Pagado' && (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      Fecha de pago
+                    </label>
+                    <input
+                      type="date"
+                      value={fechaPago}
+                      onChange={(e) => setFechaPago(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             <div>
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
                 Medio de pago
@@ -660,20 +713,6 @@ export function VentaModal({
                 ))}
               </div>
             </div>
-
-            {estado === 'Pagado' && (
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Fecha de pago
-                </label>
-                <input
-                  type="date"
-                  value={fechaPago}
-                  onChange={(e) => setFechaPago(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-            )}
           </div>
         )}
 

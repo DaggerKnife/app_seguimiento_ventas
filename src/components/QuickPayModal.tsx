@@ -1,8 +1,8 @@
 import { Banknote, Landmark } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { saveVenta } from '../db/database';
 import type { MedioPago, Venta } from '../types/models';
-import { formatCurrency, getTodayISO } from '../utils/format';
+import { formatCurrency, formatShortDate, getTodayISO } from '../utils/format';
 import { ModalSheet } from './ModalSheet';
 
 interface QuickPayModalProps {
@@ -16,6 +16,12 @@ export function QuickPayModal({ venta, currencyCode, onClose, onPaid }: QuickPay
   const [medioPago, setMedioPago] = useState<MedioPago>('Transferencia');
   const [fechaPago, setFechaPago] = useState(getTodayISO());
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!venta) return;
+    setMedioPago(venta.medio_pago !== 'N/A' ? venta.medio_pago : 'Transferencia');
+    setFechaPago(getTodayISO());
+  }, [venta]);
 
   if (!venta) return null;
 
@@ -39,7 +45,14 @@ export function QuickPayModal({ venta, currencyCode, onClose, onPaid }: QuickPay
     <ModalSheet open={Boolean(venta)} title="Registrar Pago" onClose={onClose}>
       <div className="space-y-4">
         <div className="rounded-2xl bg-slate-50 p-4">
-          <p className="text-xs font-medium text-slate-500">{venta.cliente_nombre}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500">{venta.cliente_nombre}</p>
+            {venta.estado === 'Entregado' && (
+              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                Entregado{venta.fecha_entrega ? ` · ${formatShortDate(venta.fecha_entrega)}` : ''}
+              </span>
+            )}
+          </div>
           <p className="mt-0.5 text-sm font-bold text-slate-900">
             {venta.cantidad}x {venta.producto}
           </p>

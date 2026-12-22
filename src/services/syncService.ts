@@ -126,7 +126,10 @@ function normalizeRemoteVenta(raw: Record<string, unknown>): Venta | null {
   const precio = Number(raw.precio_unitario) || 0;
   const total = Number(raw.total) || cantidad * precio;
   const estado =
-    raw.estado === 'Pagado' || raw.estado === 'Cancelado' || raw.estado === 'Pendiente'
+    raw.estado === 'Pagado' ||
+    raw.estado === 'Entregado' ||
+    raw.estado === 'Cancelado' ||
+    raw.estado === 'Pendiente'
       ? raw.estado
       : 'Pendiente';
   const medio_pago =
@@ -145,6 +148,7 @@ function normalizeRemoteVenta(raw: Record<string, unknown>): Venta | null {
     total,
     estado,
     medio_pago,
+    fecha_entrega: String(raw.fecha_entrega || '').slice(0, 10),
     fecha_pago: String(raw.fecha_pago || '').slice(0, 10),
     notas: String(raw.notas || ''),
     items: safeParseArray<VentaItem>(raw.items ?? raw.items_json),

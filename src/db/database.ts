@@ -102,6 +102,12 @@ export async function saveVenta(input: VentaInput): Promise<Venta> {
     total,
     estado: input.estado,
     medio_pago: input.estado === 'Cancelado' ? 'N/A' : input.medio_pago,
+    fecha_entrega:
+      input.estado === 'Entregado'
+        ? input.fecha_entrega || input.fecha_encargo
+        : input.estado === 'Pagado'
+          ? input.fecha_entrega || ''
+          : '',
     fecha_pago: input.estado === 'Pagado' ? input.fecha_pago || input.fecha_encargo : '',
     notas: input.notas.trim(),
     items: input.items || [],
